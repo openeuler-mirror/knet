@@ -10,9 +10,14 @@
  * See the Mulan PSL v2 for more details.
  */
 
+#include <arpa/inet.h>
+#include <netinet/in.h>
 #include <stdarg.h>
-#include <unistd.h>
+#include <stdbool.h>
+#include <string.h>
 #include <sys/queue.h>
+#include <sys/socket.h>
+#include <unistd.h>
 
 #include "flexda_dtoe_interface.h"
 #include "knet_log.h"
@@ -69,6 +74,65 @@ static flexda_dtoe_ulp_ops_s g_dtoeOps = {
     .prepare_close_done = NULL,
     .conn_async_offload_done = NULL,
 };
+
+// 内交换fd判定（命中则不调驱动offload，ULP走OS接口收发）：
+// 1. unix socket：本机进程间通信
+// 2. 对端为回环网段127.0.0.0/8
+// 3. 本端IP与对端IP一致：连接两端在同一本机IP上，流量不经过网卡
+// 4. IPv6：对端为::1回环、IPv4映射的回环地址（127.0.0.0/8），或本端==对端IP
+static bool KNET_IsInternalSock(int sockfd) {
+    struct sockaddr_storage peerAddr;
+    struct sockaddr_storage localAddr;
+    socklen_t peerLen = sizeof(peerAddr);
+    socklen_t localLen = sizeof(localAddr);
+
+    if (getpeername(sockfd, (struct sockaddr *)&peerAddr, &peerLen) != 0) {
+        return false; // 未connect或非socket，交由后续正常流程处理
+    }
+
+    if (peerAddr.ss_family == AF_UNIX) {
+        return true; // 1. unix socket必然内交换
+    }
+
+    if (peerAddr.ss_family == AF_INET) {
+        uint32_t peerIp = ((struct sockaddr_in *)&peerAddr)->sin_addr.s_addr;
+
+        // 2. 回环网段127.0.0.0/8整段都是本机回环，不能只比127.0.0.1
+        if ((ntohl(peerIp) >> 24) == 127) {
+            return true;
+        }
+
+        // 3. 本端IP与对端IP一致：用getsockname取本socket实际绑定IP，而非dev配置IP
+        if (getsockname(sockfd, (struct sockaddr *)&localAddr, &localLen) != 0) {
+            return false; // 拿不到本端地址，保守按非内交换处理
+        }
+        return localAddr.ss_family == AF_INET &&
+               ((struct sockaddr_in *)&localAddr)->sin_addr.s_addr == peerIp;
+    }
+
+    // IPv6：回环地址、IPv4映射的回环地址、以及本端==对端同样属于内交换
+    if (peerAddr.ss_family == AF_INET6) {
+        const struct sockaddr_in6 *peer6 = (const struct sockaddr_in6 *)&peerAddr;
+        if (IN6_IS_ADDR_LOOPBACK(&peer6->sin6_addr)) {
+            return true;
+        }
+        if (IN6_IS_ADDR_V4MAPPED(&peer6->sin6_addr)) {
+            uint32_t v4Ip = 0;
+            (void)memcpy(&v4Ip, &peer6->sin6_addr.s6_addr[12], sizeof(v4Ip));
+            if ((ntohl(v4Ip) >> 24) == 127) {
+                return true;
+            }
+        }
+        if (getsockname(sockfd, (struct sockaddr *)&localAddr, &localLen) != 0) {
+            return false;
+        }
+        return localAddr.ss_family == AF_INET6 &&
+               memcmp(&((struct sockaddr_in6 *)&localAddr)->sin6_addr,
+                      &peer6->sin6_addr, sizeof(peer6->sin6_addr)) == 0;
+    }
+
+    return false; // 其余family交由卸载路径处理
+}
 
 static int getFdFromDtoeConn(void *dtoe_conn)
 {
@@ -382,7 +446,23 @@ int knet_start_chimney_general(int sockfd, struct knet_offload_in *in)
         return -1;
     }
 
-    if (in == NULL || in->recv_channel == NULL || in->send_channel == NULL) {
+    if (in == NULL) {
+        KNET_ERR("K-NET start chimney general offload in is null, sockfd %d", sockfd);
+        return -1;
+    }
+
+    // 内交换fd：不调驱动offload，打标记后同步触发conn_async_offload_done，ULP改用OS接口收发
+    if (KNET_IsInternalSock(sockfd)) {
+        KNET_SetInternalFdState(sockfd, in->user_data);
+        KNET_GetFdConnUserData(sockfd)->olStatus = KNET_OFFLOAD_ASYNC_DONE;
+        KNET_INFO("K-NET sockfd %d is internal exchange, offload skipped, notify ULP async done", sockfd);
+        if (g_knetDtoeOps.conn_async_offload_done != NULL) {
+            g_knetDtoeOps.conn_async_offload_done(sockfd, KNET_ASYNC_OFFLOAD_SUCCESS);
+        }
+        return 0;
+    }
+
+    if (in->recv_channel == NULL || in->send_channel == NULL) {
         KNET_ERR("K-NET start chimney general offload in or recv_channel or send_channel is null, sockfd %d", sockfd);
         return -1;
     }
@@ -416,6 +496,10 @@ int knet_start_chimney_general(int sockfd, struct knet_offload_in *in)
 void knet_recv_mem_loopback(int sockfd, struct knet_iovec *iov, int iov_cnt)
 {
     if (unlikely(!KNET_IsOsFdTcp(sockfd))) {
+        if (KNET_IsOsFdInternal(sockfd)) {
+            KNET_WARN("K-NET recv_mem_loopback not supported on internal fd %d, use OS recv", sockfd);
+            return;
+        }
         KNET_ERR("Sockfd %d is invalid", sockfd);
         return;
     }
@@ -442,23 +526,29 @@ void knet_recv_mem_loopback(int sockfd, struct knet_iovec *iov, int iov_cnt)
 
 void knet_prepare_close(int sockfd)
 {
-    if (!KNET_IsOsFdTcp(sockfd)) {
+    if (!KNET_IsOsFdTcp(sockfd) && !KNET_IsOsFdInternal(sockfd)) {
         KNET_ERR("Sockfd %d is invalid", sockfd);
         return;
     }
 
     struct KnetTcp *tcp = KnetGetTcpFd(sockfd);
-    // 释放通知机制相关资源：SetState(CLOSE)与DisableNotify必须在同一临界区内原子完成，
-    // 否则两步之间并发close_done回调可能穿插触发通知，产生竞态
     KNET_SockLock(&tcp->sk);
-    KNET_SockSetStateLocked(&tcp->sk, KNET_SOCK_STATE_CLOSE); // 上报CLOSE，EpollNotify内释放item
+    KNET_SockSetStateLocked(&tcp->sk, KNET_SOCK_STATE_CLOSE);
     KNET_SockDisableNotify(&tcp->sk);
     KNET_SockUnlock(&tcp->sk);
 
-    flexda_dtoe_prepare_close(KNET_GetConnBySock(sockfd));
-    
     KNET_GetFdConnUserData(sockfd)->olStatus = KNET_OFFLOAD_PREPARE_CLOSING;
 
+    if (KNET_IsOsFdInternal(sockfd)) {
+        // 内交换无驱动预断链，同步完成；PREPARE_CLOSING标记供knet_epoll_wait过滤OS事件
+        if (g_knetDtoeOps.prepare_close_done != NULL) {
+            g_knetDtoeOps.prepare_close_done(sockfd);
+        }
+        KNET_GetFdConnUserData(sockfd)->olStatus = KNET_OFFLOAD_PREPARE_CLOSED_DONE;
+        return;
+    }
+
+    flexda_dtoe_prepare_close(KNET_GetConnBySock(sockfd));
     KNET_DEBUG("Prepare close, sockfd %d", sockfd);
 }
 
@@ -472,6 +562,23 @@ static void KNET_EpollClose(int epfd)
 {
     KNET_ResetEpfd(epfd);
     close(epfd); // 回收OS层epoll fd，与TCP路径对称，否则epoll fd泄漏
+}
+
+static void KNET_InternalClose(int fd) {
+    KNET_ResetInternalFdState(fd);
+    // 内交换无驱动，close(fd)由框架代行（对齐TCP由驱动close）；回调内fd已失效，ULP不得再close
+    if (close(fd) != 0) {
+        if (errno == EBADF) {
+            KNET_ERR("Internal fd %d already closed by ULP (contract violation), check for accidental close of a reused fd", fd);
+            return;
+        }
+        KNET_ERR("K-NET internal close(fd) failed, fd %d, errno %d", fd, errno);
+        return;
+    }
+    KNET_DEBUG("K-NET internal close fd %d success", fd);
+    if (g_knetDtoeOps.close_done != NULL) {
+        g_knetDtoeOps.close_done(fd);
+    }
 }
 
 void knet_close(int fd)
@@ -489,6 +596,9 @@ void knet_close(int fd)
     case KNET_FD_TYPE_EPOLL:
         KNET_EpollClose(fd);
         break;
+    case KNET_FD_TYPE_INTERNAL:
+        KNET_InternalClose(fd);
+        break;
     default:
         KNET_WARN("K-NET close fd skip, fd %d type %u is not target type", fd, KNET_FdTypeGet(fd));
         break;
@@ -500,6 +610,9 @@ void knet_close(int fd)
 int knet_fd_is_offloaded(int sockfd)
 {
     if (!KNET_IsOsFdTcp(sockfd)) {
+        if (KNET_IsOsFdInternal(sockfd)) {
+            return 0; // 内交换未卸载到硬件，静默返回0避免每轮epoll刷ERR日志
+        }
         KNET_ERR("K-NET fd is offloaded check failed, sockfd %d is invalid", sockfd);
         return 0;
     }
@@ -508,6 +621,13 @@ int knet_fd_is_offloaded(int sockfd)
         return 1;
     }
     return 0;
+}
+
+enum KNET_FD_TYPE knet_get_fd_type(int sockfd) {
+    if (!KNET_IsOsFdValid(sockfd)) {
+        return KNET_FD_TYPE_INVALID;
+    }
+    return (enum KNET_FD_TYPE)KNET_FdTypeGet(sockfd);
 }
 
 void *knet_get_ulp_user_data(int sockfd)
@@ -661,6 +781,10 @@ int knet_send(int sockfd, struct knet_tx_req* tx_req)
     }
 
     if (unlikely(!KNET_IsOsFdTcp(sockfd))) {
+        if (KNET_IsOsFdInternal(sockfd)) {
+            KNET_WARN("K-NET send not supported on internal fd %d, use OS write", sockfd);
+            return -EINVAL;
+        }
         KNET_ERR("Sockfd %d is invalid", sockfd);
         return -EINVAL;
     }
@@ -719,6 +843,10 @@ static int Bytes2IovCnt(int bytes, struct knet_iovec *iov, int iov_cnt)
 int knet_recv(int sockfd, struct knet_iovec *iov, int iov_cnt)
 {
     if (unlikely(!KNET_IsOsFdTcp(sockfd))) {
+        if (KNET_IsOsFdInternal(sockfd)) {
+            KNET_WARN("K-NET recv not supported on internal fd %d, use OS read", sockfd);
+            return -EINVAL;
+        }
         KNET_ERR("Sockfd %d is invalid", sockfd);
         return -EINVAL;
     }
@@ -779,6 +907,9 @@ int knet_recv(int sockfd, struct knet_iovec *iov, int iov_cnt)
 int32_t knet_get_leaked_packet_size(int sockfd)
 {
     if (unlikely(!KNET_IsOsFdTcp(sockfd))) {
+        if (KNET_IsOsFdInternal(sockfd)) {
+            return 0; // 内交换fd无漏包概念，静默返回0，避免统一流程下刷ERR日志
+        }
         KNET_ERR("Sockfd %d is invalid", sockfd);
         return -EINVAL;
     }
@@ -789,6 +920,9 @@ int32_t knet_get_leaked_packet_size(int sockfd)
 int32_t knet_recv_leaked_packet(int sockfd, void *buffer, int32_t recv_len)
 {
     if (unlikely(!KNET_IsOsFdTcp(sockfd))) {
+        if (KNET_IsOsFdInternal(sockfd)) {
+            return 0; // 内交换fd无漏包概念，静默返回0
+        }
         KNET_ERR("Sockfd %d is invalid", sockfd);
         return -EINVAL;
     }

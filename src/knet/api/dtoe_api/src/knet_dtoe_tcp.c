@@ -177,12 +177,12 @@ void KNET_SockLeakResRelease(struct KnetTcp *sock)
 
 /**
  * @note 不可将user_data置NULL
- * 原因: 目前Reset操作在用户close_done回调之前
- *       如果这里置NULL，会导致用户无法使用knet_get_ulp_user_data获取sockfd对应的user_data指针
- *       所以这里不置NULL，等到用户下一次相同的sockfd号进行tcp卸载时，再覆盖原先的值 
- * 其他方案：如果将KNET_ResetFdState放置于用户close_done之后，会导致用户close(fd)之后，多线程场景下其他线程申请相同fd tcp卸载，
- *          会导致KNET_ResetFdState覆盖了KNET_SetFdState的值。
- *          可行的方案是劫持close函数或封装close函数，在用户close之前执行user_data置空
+ * 原因: 本Reset在ULP的close_done回调之前执行，此时OS fd已由驱动close、fd号随时可能被复用，
+ *       但回调内ULP仍可能经knet_get_ulp_user_data读取sockfd对应的user_data指针，
+ *       置NULL会使其读到空指针，故不置NULL，留待相同fd号下次tcp卸载时由KNET_SetFdState覆盖
+ * 其他方案：若将本Reset放置于close_done回调之后，驱动close(fd)后多线程场景下其他线程可能以相同
+ *          fd号发起新的tcp卸载，后执行的Reset会覆盖KNET_SetFdState刚写入的新连接状态；
+ *          若要在close前置空user_data则需驱动在close(fd)前回调框架，侵入性更大，故不采用
  */
 void KNET_ResetFdState(int sockfd)
 {
@@ -205,5 +205,32 @@ void KNET_ResetFdState(int sockfd)
     // 替代原裸置notifyCtx=NULL，避免item悬挂在readyList/idleList且无人释放
     KNET_EpollRemoveItem(&tcp->sk);
 
+    KNET_FdTypeSet(sockfd, KNET_FD_TYPE_INVALID);
+}
+
+void KNET_SetInternalFdState(int sockfd, void *user_data) {
+    KNET_FdTypeSet(sockfd, KNET_FD_TYPE_INTERNAL);
+
+    struct KnetTcp *tcp = KnetGetTcpFd(sockfd);
+    tcp->sk.fd = sockfd;
+    KNET_SockSetState(&tcp->sk, KNET_SOCK_STATE_WRITE); // 默认可写
+    tcp->user_data = user_data;                         // 供knet_get_ulp_user_data返回
+    tcp->dtoe_conn = NULL;                              // 无驱动连接
+    tcp->send_channel = NULL;
+    tcp->recv_channel = NULL;
+    tcp->recvEventIndex = KNET_INVALID_EVENT_INDEX;
+    tcp->leakBuf = NULL;
+    tcp->leakSize = 0;
+    // recv_sn/comp_sn/last_sn不填：仅TCP收发路径读取
+    tcp->olStatus = KNET_OFFLOAD_INVALID; // 初值，随后由调用方同步置为ASYNC_DONE
+}
+
+void KNET_ResetInternalFdState(int sockfd) {
+    struct KnetTcp *tcp = KnetGetTcpFd(sockfd);
+    tcp->sk.fd = KNET_INVALID_FD;
+    tcp->sk.state = 0;
+    tcp->sk.iovCnt = 0;
+    tcp->dtoe_conn = NULL;
+    tcp->olStatus = KNET_OFFLOAD_INVALID;
     KNET_FdTypeSet(sockfd, KNET_FD_TYPE_INVALID);
 }

@@ -434,21 +434,32 @@ static int EpollGetReadyEvents(struct KnetEpoll *ep, struct epoll_event *events,
     return count;
 }
 
+// OS事件过滤：channel内部事件（data.ptr标识）自消化；内交换fd预断链后不再上报（须data.fd语义注册）
+static bool EpollOsEventFiltered(struct KnetEpoll *ep, struct epoll_event *ev) {
+    if ((ep->recvCh != NULL && ev->data.ptr == ep->recvCh) ||
+        (ep->sendCh != NULL && ev->data.ptr == ep->sendCh)) {
+        return true;
+    }
+    int fd = ev->data.fd;
+    return KNET_IsOsFdInternal(fd) &&
+           KNET_GetFdConnUserData(fd)->olStatus >= KNET_OFFLOAD_PREPARE_CLOSING;
+}
+
 static int EpollPollingLoops(int epfd, struct KnetEpoll *ep, struct epoll_event *events, int maxevents)
 {
     if (unlikely(events == NULL || maxevents <= 0)) {
         KNET_ERR("EpollPollingLoops events is NULL or maxevents <= 0, epfd %d, maxevents %d", epfd, maxevents);
         SET_ERRNO_RET(EINVAL);
     }
-    // 每轮入口只收割一次：驱动侧本轮产生的完成事件在此统一转换成框架就绪事件
-    KnetPollRecvChannel(ep->recvCh, maxevents);
-    KnetPollSendChannel(ep->sendCh, maxevents);
-
-    if (ep->recvCh->schdMode != KNET_EPOLL_SCHD) {
-        // POLL模式无OS唤醒源，收割完直接返回框架就绪事件快照
-        return EpollGetReadyEvents(ep, events, maxevents);
+    // 每轮只收割一次驱动完成事件；channel未绑定时跳过
+    if (ep->recvCh != NULL) {
+        KnetPollRecvChannel(ep->recvCh, maxevents);
+    }
+    if (ep->sendCh != NULL) {
+        KnetPollSendChannel(ep->sendCh, maxevents);
     }
 
+    // 非阻塞收割OS事件（EPOLL模式含channel事件fd唤醒；POLL模式下仅OS注册的fd，如内交换fd）
     int osEpollRet = epoll_wait(epfd, events, maxevents, 0);
     if (osEpollRet < 0) {
         if (errno != EINTR) { // EINTR为信号打断的正常现象，降噪透传，由调用方决定是否重试
@@ -457,10 +468,9 @@ static int EpollPollingLoops(int epfd, struct KnetEpoll *ep, struct epoll_event 
         return -1;
     }
 
-    // 过滤channel内部事件（data.ptr==recvCh/sendCh）：入口已收割过本轮事件，这里仅消费唤醒，不再重复收割
     int osEventNum = 0;
     for (int i = 0; i < osEpollRet; i++) {
-        if (events[i].data.ptr == ep->recvCh || events[i].data.ptr == ep->sendCh) {
+        if (EpollOsEventFiltered(ep, &events[i])) {
             continue;
         }
         events[osEventNum++] = events[i];
@@ -479,7 +489,8 @@ static int EpollBlockWait(int epfd, struct KnetEpoll *ep, struct epoll_event *ev
     }
 
     // POLL模式recv channel无epoll唤醒源，阻塞等待退化为轮询降级：按固定间隔反复非阻塞收割，直到有事件或耗尽timeout
-    if (ep->recvCh->schdMode != KNET_EPOLL_SCHD) {
+    // （channel未绑定时无POLL模式，走下方纯OS事件阻塞等待）
+    if (ep->recvCh != NULL && ep->recvCh->schdMode != KNET_EPOLL_SCHD) {
         if (timeout < 0) {
             // 无限等待将退化为永不停止的轮询空转，拒绝以免烧CPU
             KNET_ERR("EpollBlockWait poll schd mode not support infinite wait, epfd %d, timeout %d", epfd, timeout);
@@ -524,16 +535,18 @@ static int EpollBlockWait(int epfd, struct KnetEpoll *ep, struct epoll_event *ev
         bool hasRecvChannelEvent = false;
         bool hasSendChannelEvent = false;
 
-        // 循环osEvents数组过滤channel内部事件（用 data.ptr 标识，避免与用户 data.fd 冲突）
+        // 循环osEvents数组过滤channel内部事件与已预断链的内交换fd事件
         for (int i = 0; i < osEpollRet; i++) {
-            if (osEvents[i].data.ptr == ep->recvCh) {
-                hasRecvChannelEvent = true;
-            } else if (osEvents[i].data.ptr == ep->sendCh) {
-                hasSendChannelEvent = true;
-            } else {
-                // 将其他osEvents的结果拷贝到入参events中
-                events[osEventNum++] = osEvents[i];
+            if (EpollOsEventFiltered(ep, &osEvents[i])) {
+                if (osEvents[i].data.ptr == ep->recvCh) {
+                    hasRecvChannelEvent = true;
+                } else if (osEvents[i].data.ptr == ep->sendCh) {
+                    hasSendChannelEvent = true;
+                }
+                continue;
             }
+            // 将其他osEvents的结果拷贝到入参events中
+            events[osEventNum++] = osEvents[i];
         }
 
         // 如果有recv channel事件，处理接收通道
@@ -541,7 +554,7 @@ static int EpollBlockWait(int epfd, struct KnetEpoll *ep, struct epoll_event *ev
             KnetPollRecvChannel(ep->recvCh, maxevents);
         }
         // POLL模式send channel无事件fd，须每轮无条件轮询收割；EPOLL模式由send channel事件触发收割
-        if (ep->sendCh->schdMode != KNET_EPOLL_SCHD || hasSendChannelEvent) {
+        if (ep->sendCh != NULL && (ep->sendCh->schdMode != KNET_EPOLL_SCHD || hasSendChannelEvent)) {
             KnetPollSendChannel(ep->sendCh, maxevents);
         }
 
@@ -568,11 +581,7 @@ int knet_epoll_wait(int epfd, struct epoll_event *events, int maxevents, int tim
         SET_ERRNO_RET(EINVAL);
     }
 
-    struct KnetEpoll *ep = KnetGetEpollFd(epfd);
-    if (ep->recvCh == NULL || ep->sendCh == NULL) {
-        KNET_ERR("K-NET epoll wait failed, epfd %d recvCh or sendCh is NULL, need to bind channel first", epfd);
-        SET_ERRNO_RET(EINVAL);
-    }
+    struct KnetEpoll *ep = KnetGetEpollFd(epfd); // channel可选：仅内交换fd场景可不绑定
 
     int ret = EpollPollingLoops(epfd, ep, events, maxevents);
     if (ret > 0) {

@@ -19,6 +19,13 @@
 #include <sched.h>
 #include <sys/epoll.h>
 
+enum KNET_FD_TYPE {
+    KNET_FD_TYPE_INVALID = 0,
+    KNET_FD_TYPE_TCP,  
+    KNET_FD_TYPE_EPOLL,
+    KNET_FD_TYPE_INTERNAL, // 内交换fd
+};
+
 struct knet_thrd_cpu_cfg {
     uint32_t enable; // 是否开启亲和性设置：1-开启，0-关闭
     cpu_set_t cpu_mask_affinity; // CPU集合
@@ -31,10 +38,10 @@ enum knet_async_rsp_type {
 };
 
 struct knet_ulp_ops {
-        void (*close_done)(int sockfd); // 约束：close_done回调中会执行close(fd)操作, 用户不能再执行close(fd)
-        /* 通知ulp预断链已完成 */
-        void (*prepare_close_done)(int sockfd);
-        void (*conn_async_offload_done)(int sockfd, uint8_t rsp_status);
+    void (*close_done)(int sockfd); // 约束：close(fd)已在回调前完成（TCP由驱动执行，内交换由框架执行），用户不得再执行close(fd)
+    /* 通知ulp预断链已完成 */
+    void (*prepare_close_done)(int sockfd);
+    void (*conn_async_offload_done)(int sockfd, uint8_t rsp_status);
 };
 
 struct knet_mr {
@@ -174,9 +181,20 @@ int knet_destroy_recv_channel(struct knet_recv_channel *channel);
  * @brief tcp链接卸载。同步接口，会阻塞等待卸载完成，接口返回时连接完成卸载
  * @param sockfd [IN] 标准socket的fd句柄
  * @param in [IN] 连接卸载需要的信息集合
- * @retval 0-success, others-failed
+ * @retval 0-成功，非0-失败。如有用到内交换(本地环回)，须经knet_get_fd_type()查询确认fd类型
+ * @attention 卸载完成统一经conn_async_offload_done回调通知（内交换路径为同步触发）
  */
 int knet_start_chimney_general(int sockfd, struct knet_offload_in *in);
+
+/**
+ * @brief 查询fd在K-NET框架内的类型
+ * @param sockfd [IN] 标准socket的fd句柄
+ * @return enum KNET_FD_TYPE
+ * @attention 内交换fd（KNET_FD_TYPE_INTERNAL）：收发走OS read/write，knet_send/knet_recv
+ *            不支持内交换fd（knet_recv_mem_loopback为空操作）；其余生命周期流程
+ *            （knet_prepare_close/knet_close及回调触发）与TCP卸载连接一致
+ */
+enum KNET_FD_TYPE knet_get_fd_type(int sockfd);
 
 /**
  * @brief 将knet接收方向的BD buf物归原主
@@ -189,13 +207,15 @@ void knet_recv_mem_loopback(int sockfd, struct knet_iovec *iov, int iov_cnt);
 /**
  * @brief 启动预断链
  * @param sockfd [IN] 标准socket的fd句柄
+ * @attention 完成后触发prepare_close_done：TCP为驱动异步回调；内交换fd同步触发并推进olStatus，语义与TCP统一.
  */
 void knet_prepare_close(int sockfd);
 
 /**
  * @brief 连接上载
  * @param sockfd [IN] 标准socket的fd句柄
- * @attention 约束：close_done回调中会执行close(fd)操作, 用户不能再执行close(fd)
+ * @attention 约束：close(fd)在close_done回调前已完成（TCP由驱动、内交换由本接口执行），
+ *            用户不得再close，回调内fd已失效不得再操作
  */
 void knet_close(int sockfd);
 
@@ -226,6 +246,7 @@ int knet_poll_send_channel(struct knet_send_channel* send_channel, uint32_t maxe
  * @param sockfd [IN] knet返回的sockfd
  * @param tx_req [IN] 构造卸载发包的tx_req请求
  * @return 成功返回发包字节数，失败返回负数
+ * @attention 内交换fd（KNET_FD_TYPE_INTERNAL）不支持，返回-EINVAL，收发走OS接口
  */
 int knet_send(int sockfd, struct knet_tx_req* tx_req);
 
@@ -235,7 +256,8 @@ int knet_send(int sockfd, struct knet_tx_req* tx_req);
  * @param iov [IN] 接收buf信息
  * @param iov_cnt [IN] iov个数
  * @return 正数-成功接收的长度，负数-接收失败，0-对端已关闭
- * @attention 建议iov_cnt赋值为struct knet_recv_event的iovcnt
+ * @attention 建议iov_cnt赋值为struct knet_recv_event的iovcnt；
+ *            内交换fd（KNET_FD_TYPE_INTERNAL）不支持，返回-EINVAL，收发走OS接口
  */
 int knet_recv(int sockfd, struct knet_iovec *iov, int iov_cnt);
 
@@ -278,7 +300,9 @@ int knet_epoll_create(void);
  * @brief 对卸载连接fd注册/修改/删除epoll事件监听，语义对齐系统epoll_ctl
  * @param epfd [IN] knet_epoll_create返回的epoll fd
  * @param op [IN] 操作类型，支持EPOLL_CTL_ADD/EPOLL_CTL_MOD/EPOLL_CTL_DEL
- * @param fd [IN] 已卸载的tcp连接fd，其channel须与epfd绑定的channel一致
+ * @param fd [IN] 已卸载的tcp连接fd，其channel须与epfd绑定的channel一致；内交换fd（KNET_FD_TYPE_INTERNAL）
+ *                同样经本接口注册，直接转发OS epoll_ctl，事件由knet_epoll_wait上报（收发由ULP走OS接口），
+ *                且无须绑定channel（事件data须用data.fd语义）
  * @param event [IN] 监听事件，支持EPOLLIN/EPOLLOUT/EPOLLRDHUP/EPOLLERR/EPOLLHUP，EPOLL_CTL_DEL时可为NULL；
  *                   对端半关闭（RDHUP）事件仅在订阅了EPOLLRDHUP时上报，订阅EPOLLIN只上报可读事件
  * @retval 0-success, others-failed
@@ -286,7 +310,7 @@ int knet_epoll_create(void);
 int knet_epoll_ctl(int epfd, int op, int fd, struct epoll_event *event);
 
 /**
- * @brief 等待就绪事件，须先调用knet_channel_bind_epoll绑定channel
+ * @brief 等待就绪事件；上报卸载连接事件须先调用knet_channel_bind_epoll绑定channel，仅内交换fd场景可不绑定
  * @param epfd [IN] knet_epoll_create返回的epoll fd
  * @param events [OUT] 返回的就绪事件数组
  * @param maxevents [IN] events数组的最大长度

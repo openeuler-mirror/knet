@@ -126,4 +126,17 @@ void KNET_SockLeakResRelease(struct KnetTcp *sock);
  */
 void KNET_ResetFdState(int sockfd);
 
+/**
+ * @brief 设置内交换fd属性：复用KnetTcp槽位但只填必要字段，不初始化send_req队列与锁
+ * @param sockfd [IN] OS fd
+ * @param user_data [IN] ULP上下文
+ */
+void KNET_SetInternalFdState(int sockfd, void *user_data);
+
+/**
+ * @brief 重置内交换fd属性：轻量复位（不触碰send_lock与epoll item链表），残留字段由type=INVALID拦截
+ * @param sockfd [IN] OS fd
+ */
+void KNET_ResetInternalFdState(int sockfd);
+
 #endif
