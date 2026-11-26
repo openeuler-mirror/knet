@@ -27,13 +27,6 @@
 #define KNET_INVALID_FD (-1)
 #define KNET_INVALID_EVENT_INDEX (-1)
 
-enum KNET_FD_TYPE {
-    KNET_FD_TYPE_INVALID,
-    KNET_FD_TYPE_TCP,
-    KNET_FD_TYPE_EPOLL,
-    KNET_FD_TYPE_INTERNAL, // 内交换
-};
-
 struct KNET_Fd {
     uint8_t type;
     union {
@@ -74,6 +67,10 @@ static inline bool KNET_IsOsFdTcp(int osFd)
 static inline bool KNET_IsOsFdEpoll(int osFd)
 {
     return KNET_IsOsFdValid(osFd) && (g_knetDtoeFdMap[osFd].type == KNET_FD_TYPE_EPOLL);
+}
+
+static inline bool KNET_IsOsFdInternal(int osFd) {
+    return KNET_IsOsFdValid(osFd) && (g_knetDtoeFdMap[osFd].type == KNET_FD_TYPE_INTERNAL);
 }
 
 static inline void KNET_FdTypeSet(int osFd, uint8_t type)
