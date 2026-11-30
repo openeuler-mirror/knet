@@ -632,10 +632,11 @@ static int UdpInetClose(Sock_t* sk)
         SPINLOCK_Unlock(&tbl->lock);
     }
 
+    SOCK_Unlock(sk);
     UdpHashWaitTblIdle(UdpHashGetTbl(sk->net));
 
     INET_DeinitFlow(&UdpInetSk(sk)->flow);
-    SOCK_Unlock(sk);
+
     SOCK_DeinitSk(sk);
 
     MEMPOOL_FREE(g_udpMemPool, sk);
