@@ -335,6 +335,9 @@ static void KNET_ACC_EbufCallback(void* ptr)
     }
     struct rte_mbuf* mbuf = KNET_Pkt2Mbuf(ptr);
     struct KNET_ExtBuf* extbuf = (struct KNET_ExtBuf*)mbuf->shinfo;
+    if (extbuf == NULL || extbuf->freeCb == NULL) {
+        return;
+    }
     return extbuf->freeCb(extbuf->addr, extbuf->opaque);
 }
 
