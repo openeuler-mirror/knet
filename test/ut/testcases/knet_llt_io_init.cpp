@@ -1591,7 +1591,7 @@ DTEST_CASE_F(CORE_DPDK, TEST_KNET_FreeDelayCpdRing, NULL, NULL)
 
 DTEST_CASE_F(CORE_DPDK, TEST_KNET_DpdkMultiQueueSetup, NULL, NULL)
 {
-    struct rte_eth_conf portConf;
+    struct rte_eth_conf portConf = {0};
     portConf.rxmode.mq_mode = RTE_ETH_MQ_RX_NONE;
     portConf.rxmode.offloads = 0;
     portConf.txmode.mq_mode = RTE_ETH_MQ_TX_NONE;
@@ -1604,7 +1604,9 @@ DTEST_CASE_F(CORE_DPDK, TEST_KNET_DpdkMultiQueueSetup, NULL, NULL)
     
     Mock->Create(KNET_GetCfg, MockKnetGetCfgInt2);
     DpdkMultiQueueSetup(&devInfo, &portConf);
-    DT_ASSERT_EQUAL(portConf.dcb_capability_en, RTE_ETH_DCB_PG_SUPPORT);
+    DT_ASSERT_EQUAL(portConf.rxmode.mq_mode, RTE_ETH_MQ_RX_RSS);
+    DT_ASSERT_EQUAL(portConf.txmode.mq_mode, RTE_ETH_MQ_TX_NONE);
+    DT_ASSERT_EQUAL(portConf.dcb_capability_en, 0);
     Mock->Delete(KNET_GetCfg);
 
     DeleteMock(Mock);
