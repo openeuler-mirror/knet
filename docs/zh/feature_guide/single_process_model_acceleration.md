@@ -40,11 +40,11 @@ vi /etc/knet/knet_comm.conf
     >- 若为root用户，执行时需添加so文件路径，运行命令如下：
     >
     > ```bash
-    > taskset -c 33-62 LD_PRELOAD=/usr/lib64/libknet_frame.so /path/redis-6.0.20/src/redis-server /path/redis-6.0.20/redis.conf --port 6380 --bind 192.168.*.*
+    > taskset -c 33-62 env LD_PRELOAD=/usr/lib64/libknet_frame.so /path/redis-6.0.20/src/redis-server /path/redis-6.0.20/redis.conf --port 6380 --bind 192.168.*.*
     >    ```
 
     ```bash
-    taskset -c 33-62 LD_PRELOAD=libknet_frame.so /path/redis-6.0.20/src/redis-server /path/redis-6.0.20/redis.conf --port 6380 --bind 192.168.*.*
+    taskset -c 33-62 env LD_PRELOAD=libknet_frame.so /path/redis-6.0.20/src/redis-server /path/redis-6.0.20/redis.conf --port 6380 --bind 192.168.*.*
     ```
 
     ![单实例加速示意图](../figures/zh-cn_image_0000002503866790.png)
@@ -110,7 +110,7 @@ vi /etc/knet/knet_comm.conf
 4. 客户端主机中运行redis-benchmark进行get测试。<a id="客户端get"></a>
 
     ```bash
-    taskset -c 33-62 /path/redis-6.0.20/src/redis-benchmark -h 192.168.*.* -p 6380 -c 1000 -n 10000000 -r 1000000 -t get --threads 15
+    taskset -c 33-62 /path/redis-6.0.20/src/redis-benchmark -h 192.168.*.* -p 6380 -c 1000 -n 10000000 -r 10000000 -t get --threads 15
     ```
 
     结果形如以下示例输出：
@@ -124,7 +124,7 @@ vi /etc/knet/knet_comm.conf
     host configuration "save": 900 1 300 10 60 10000  
     host configuration "appendonly": no  
     multi-thread: yes  
-    threads: 1  
+    threads: 15  
 
     0.00% <= 0.6 milliseconds  
     0.00% <= 0.7 milliseconds  
@@ -191,11 +191,11 @@ vi /etc/knet/knet_comm.conf
     >- 若为root用户，执行时需添加so文件路径，运行命令如下：
     >
     > ```bash
-    > taskset -c 33-62 LD_PRELOAD=/usr/lib64/libknet_frame.so /path/redis-6.0.20/src/redis-server /path/redis-6.0.20/redis.conf --port 6380 --bind 192.168.0.1
+    > taskset -c 33-62 env LD_PRELOAD=/usr/lib64/libknet_frame.so /path/redis-6.0.20/src/redis-server /path/redis-6.0.20/redis.conf --port 6380 --bind 192.168.0.1
     > ```
 
     ```bash
-    taskset -c 33-62 LD_PRELOAD=libknet_frame.so /path/redis-6.0.20/src/redis-server /path/redis-6.0.20/redis.conf --port 6380 --bind 192.168.0.1
+    taskset -c 33-62 env LD_PRELOAD=libknet_frame.so /path/redis-6.0.20/src/redis-server /path/redis-6.0.20/redis.conf --port 6380 --bind 192.168.0.1
     ```
 
 2. 服务端虚拟机（从）运行Redis服务端。
@@ -205,11 +205,11 @@ vi /etc/knet/knet_comm.conf
     >- root用户下执行时需添加so文件路径，运行命令如下：
     >
     > ```bash
-    > taskset -c 33-62 LD_PRELOAD=/usr/lib64/libknet_frame.so /path/redis-6.0.20/src/redis-server /path/redis-6.0.20/redis.conf --port 6380 --bind 192.168.0.2 --slaveof 192.168.0.1 6380
+    > taskset -c 33-62 env LD_PRELOAD=/usr/lib64/libknet_frame.so /path/redis-6.0.20/src/redis-server /path/redis-6.0.20/redis.conf --port 6380 --bind 192.168.0.2 --slaveof 192.168.0.1 6380
     >    ```
 
     ```bash
-    taskset -c 33-62 LD_PRELOAD=libknet_frame.so /path/redis-6.0.20/src/redis-server /path/redis-6.0.20/redis.conf --port 6380 --bind 192.168.0.2 --slaveof 192.168.0.1 6380
+    taskset -c 33-62 env LD_PRELOAD=libknet_frame.so /path/redis-6.0.20/src/redis-server /path/redis-6.0.20/redis.conf --port 6380 --bind 192.168.0.2 --slaveof 192.168.0.1 6380
     ```
 
     > [!NOTE]说明
@@ -305,9 +305,9 @@ vi /etc/knet/knet_comm.conf
         ```
 
     > [!NOTE]说明
-    >- _192.168._0.\*：表示不同虚拟机的使用网卡IP地址，请根据实际情况替换。
+    >- 192.168.0.*：表示不同虚拟机的使用网卡IP地址，请根据实际情况替换。
     >- --cluster-enabled yes：启用Redis集群模式。
-    >- --cluster-config-file /path/nodes-1.conf：集群配置信息文件，由Redis自行更新生成，不用手动配置，每个节点都有一个集群配置文件用于持久化保存集群信息，需确保与运行中实例的配置文件名不冲突，另外路径（path）要在/home/_KNET_USER_下（KNET_USER用户在此目录下拥有读写权限），推荐直接填/home/KNET_USER。
+    >- --cluster-config-file /path/nodes-1.conf：集群配置信息文件，由Redis自行更新生成，不用手动配置，每个节点都有一个集群配置文件用于持久化保存集群信息，需确保与运行中实例的配置文件名不冲突，另外路径（path）要在/home/KNET_USER下（KNET_USER用户在此目录下拥有读写权限），推荐直接填/home/KNET_USER。
     >- --cluster-node-timeout 15000：集群超时时间（毫秒），节点超时多久则认为它宕机了。如果主节点超过指定的时间不可达，进行故障切换，将其对应的从节点提升为主。
 
 2. 客户端主机中运行redis-cli创建集群。
@@ -345,7 +345,7 @@ vi /etc/knet/knet_comm.conf
 5. 服务端删除运行目录下的dump.rdb文件以及运行生成的nodes-\*.conf文件。
 
     > [!NOTE]说明
-    >这两个文件包含集群配置缓存信息，如果不删除，下次在客户端进行执行创建集群会有异常报错。
+    > 这两个文件包含集群配置缓存信息，如果不删除，下次在客户端执行创建集群会有异常报错。
 
     - 虚拟机1：
 
