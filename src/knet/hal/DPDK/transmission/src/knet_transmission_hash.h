@@ -38,4 +38,9 @@ struct Entry *KnetFdirHashTblFind(uint64_t *key);
 int KnetFdirHashTblDel(uint64_t *key);
 int KnetDestroyFdirHashTbl(void);
 
+void KnetFdirTblReadLock(void);
+void KnetFdirTblReadUnlock(void);
+void KnetFdirTblWriteLock(void);
+void KnetFdirTblWriteUnlock(void);
+
 #endif // __KNET_TRANSMISSION_HASH_H__

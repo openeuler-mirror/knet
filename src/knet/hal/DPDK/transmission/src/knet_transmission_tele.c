@@ -222,8 +222,10 @@ KNET_STATIC int ProcessPerFlow(struct Entry *nextEntry, uint32_t id, struct rte_
 int KNET_ProcessFlowTable(uint32_t startIndex, uint32_t flowCount, struct rte_tel_data *data)
 {
     // data已经初始化
+    KnetFdirTblReadLock();
     struct rte_hash *fdirHandle = KnetGetFdirHandle();
     if (fdirHandle == NULL) {
+        KnetFdirTblReadUnlock();
         return KNET_ERROR;
     }
 
@@ -240,6 +242,7 @@ int KNET_ProcessFlowTable(uint32_t startIndex, uint32_t flowCount, struct rte_te
     IdMapEntry *idMapPtr = (IdMapEntry *)calloc(1, (maxEntryId + 1) * sizeof(IdMapEntry));
     if (idMapPtr == NULL) {
         KNET_ERR("K-NET telemetry flow callback failed, idMapPtr alloc failed");
+        KnetFdirTblReadUnlock();
         return KNET_ERROR;
     }
     while (rte_hash_iterate(fdirHandle, (const void **)&key, (void **)&nextEntry, &iter) >= 0) {
@@ -254,11 +257,13 @@ int KNET_ProcessFlowTable(uint32_t startIndex, uint32_t flowCount, struct rte_te
         if (idMapPtr[i].nextEntry != NULL && idMapPtr[i].entryId >= startIndex) {
             if (ProcessPerFlow(idMapPtr[i].nextEntry, idMapPtr[i].entryId, data) != KNET_OK) {
                 free(idMapPtr);
+                KnetFdirTblReadUnlock();
                 return KNET_ERROR;
             }
             cnt++;
         }
     }
     free(idMapPtr);
+    KnetFdirTblReadUnlock();
     return KNET_OK;
 }

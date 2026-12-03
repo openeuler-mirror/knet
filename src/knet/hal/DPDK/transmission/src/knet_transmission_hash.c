@@ -30,6 +30,29 @@ struct rte_hash *g_fdirHandle = NULL;
 #define MAX_ENTRIES 2048
 #define DEFAULT_RING_SIZE 1024
 
+/* Fdir hash表级读写锁：维测遍历持读锁，增删/销毁持写锁，避免遍历过程中Entry被并发释放导致UAF */
+static KNET_RWLock g_fdirTblLock = {0};
+
+void KnetFdirTblReadLock(void)
+{
+    KNET_RwlockReadLock(&g_fdirTblLock);
+}
+
+void KnetFdirTblReadUnlock(void)
+{
+    KNET_RwlockReadUnlock(&g_fdirTblLock);
+}
+
+void KnetFdirTblWriteLock(void)
+{
+    KNET_RwlockWriteLock(&g_fdirTblLock);
+}
+
+void KnetFdirTblWriteUnlock(void)
+{
+    KNET_RwlockWriteUnlock(&g_fdirTblLock);
+}
+
 struct rte_hash *KnetGetFdirHandle(void)
 {
     return g_fdirHandle;
@@ -113,14 +136,17 @@ int KnetFdirHashTblAdd(struct Entry *newEntry)
         cpdTapRing = RteRingCreateAndStartQueue(netdevCtx->portId, newEntry->map.queueId[0]);
     }
 
+    KnetFdirTblWriteLock();
     ret = rte_hash_lookup(g_fdirHandle, &(newEntry->ip_port));
     if (ret >= 0) {
+        KnetFdirTblWriteUnlock();
         KNET_ERR("FdirHashTblAdd key %lu already exist, ret %d", newEntry->ip_port, ret);
         /* 由于Fdir已插入Hash表，之前已经开启队列并创建ring，因此不能去释放之前创建的，直接返回异常码 */
         return -1;
     }
     
     ret = rte_hash_add_key_data(g_fdirHandle, &(newEntry->ip_port), newEntry);
+    KnetFdirTblWriteUnlock();
     if (ret != 0) {
         KNET_ERR("FdirHashTblAdd entry failed, ret %d", ret);
         /* Fdir已存在的情况已经判断，下面是Fdir不存在，插入错误，ENOSPC无空间插入或EINVAL参数无效，关掉队列并清理ring
@@ -155,19 +181,23 @@ struct Entry *KnetFdirHashTblFind(uint64_t *key)
 int KnetFdirHashTblDel(uint64_t *key)
 {
     struct Entry *oldEntry = NULL;
+    KnetFdirTblWriteLock();
     int32_t ret = rte_hash_lookup_data(g_fdirHandle, key, (void **) &oldEntry);
     if (ret < 0) {
+        KnetFdirTblWriteUnlock();
         KNET_ERR("Delete Fdirhash table key not exist. ret %d", ret);
         return -1;
     }
 
     int32_t delPos = rte_hash_del_key(g_fdirHandle, key);
     if (delPos < 0) {
+        KnetFdirTblWriteUnlock();
         KNET_ERR("Delete Fdirhash table entry failed. delPos %d.", delPos);
         return -1;
     }
 
     free(oldEntry);
+    KnetFdirTblWriteUnlock();
     return 0;
 }
 
@@ -182,6 +212,7 @@ int KnetDestroyFdirHashTbl(void)
     uint64_t *key = NULL;
     struct Entry *nextEntry = NULL;
 
+    KnetFdirTblWriteLock();
     while (rte_hash_iterate(g_fdirHandle, (const void **) &key, (void **) &nextEntry, &iter) >= 0) {
         int32_t delPos = rte_hash_del_key(g_fdirHandle, key);
         if (delPos < 0) {
@@ -192,5 +223,6 @@ int KnetDestroyFdirHashTbl(void)
 
     rte_hash_free(g_fdirHandle);
     g_fdirHandle = NULL;
+    KnetFdirTblWriteUnlock();
     return 0;
 }

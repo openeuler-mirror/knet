@@ -34,20 +34,6 @@ static struct rte_eth_conf g_PortConf = {
     },
 };
 
-/**
- * @attention 该函数仅在rte_eth_dev_configure失败时调用，取消dcb配置然后重新rte_eth_dev_configure
- */
-static void DpdkMultiQueueResetupWithoutDcb(struct rte_eth_conf *portConf)
-{
-    #ifndef KNET_TEST
-    portConf->rxmode.mq_mode = RTE_ETH_MQ_RX_RSS;
-    portConf->txmode.mq_mode = RTE_ETH_MQ_TX_NONE;
-    portConf->dcb_capability_en = 0;
-    #else
-    (void)portConf;
-    #endif
-}
-
 KNET_STATIC void DpdkMultiQueueSetup(const struct rte_eth_dev_info *devInfo, struct rte_eth_conf *portConf)
 {
     // 目前不支持多进程单核多队列，调用CONF_DPDK_QUEUE_NUM处统一修改为内置值
@@ -58,22 +44,9 @@ KNET_STATIC void DpdkMultiQueueSetup(const struct rte_eth_dev_info *devInfo, str
     struct rte_eth_rss_conf rssConf = { 0 };
     rssConf.rss_hf = devInfo->flow_type_rss_offloads;
 
-    struct rte_eth_dcb_rx_conf *rxConf = &portConf->rx_adv_conf.dcb_rx_conf;
-    struct rte_eth_dcb_tx_conf *txConf = &portConf->tx_adv_conf.dcb_tx_conf;
-    enum rte_eth_nb_tcs numTcs = RTE_ETH_4_TCS; // 暂定 4 traffic classes，后续如果多队列支持用户配置再支持其他个数
-    rxConf->nb_tcs = numTcs;
-    txConf->nb_tcs = numTcs;
-
-    for (uint32_t i = 0; i < RTE_ETH_DCB_NUM_USER_PRIORITIES; i++) {
-        rxConf->dcb_tc[i] = i % numTcs;
-        txConf->dcb_tc[i] = i % numTcs;
-    }
-
-    portConf->rxmode.mq_mode = RTE_ETH_MQ_RX_DCB_RSS;
+    portConf->rxmode.mq_mode = RTE_ETH_MQ_RX_RSS;
     portConf->rx_adv_conf.rss_conf = rssConf;
-    portConf->txmode.mq_mode = RTE_ETH_MQ_TX_DCB;
-
-    portConf->dcb_capability_en = RTE_ETH_DCB_PG_SUPPORT;
+    portConf->txmode.mq_mode = RTE_ETH_MQ_TX_NONE;
 
     KNET_INFO("Rss key len %u, rss hf %x", rssConf.rss_key_len, rssConf.rss_hf);
 }
@@ -175,15 +148,9 @@ int32_t DpdkPortTxRxQueueNum(uint16_t portId, struct rte_eth_dev_info *devInfo, 
     int32_t rxQueue = KNET_GetCfg(CONF_INNER_QUEUE_NUM)->intValue;
     int32_t txQueue = KNET_GetCfg(CONF_INNER_QUEUE_NUM)->intValue;
 
-    /* TM280网卡，直接舍弃dcb功能, 原因是偶数bdf保留dcb会影响rss.非TM280网卡正常下带dcb的rss */
-    if (KNET_GetCfg(CONF_INNER_HW_TYPE)->intValue ==
-        KNET_HW_TYPE_TM280) {
-        DpdkMultiQueueResetupWithoutDcb(localPortConf);
-    }
-    
     int32_t ret = rte_eth_dev_configure(portId, rxQueue, txQueue, localPortConf);
     if (ret < 0) {
-        KNET_ERR("Rte eth dev configure without dcb failed, portId %u, ret %d", portId, ret);
+        KNET_ERR("Rte eth dev configure failed, portId %u, ret %d", portId, ret);
         return -1;
     }
 
