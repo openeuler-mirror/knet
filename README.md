@@ -1,4 +1,5 @@
 # K-NET
+
 [English](./README_EN.md) | 简体中文
 
 ## 最新消息
@@ -8,9 +9,11 @@
 - [2026-03-30]：K-NET首次发布到openEuler社区。
 
 ## 简介
+
 传统的内核协议栈对网络数据包的处理涉及CPU中断、TCP/IP协议栈处理以及跨态拷贝，使得业务收发包的性能低，不足以满足业务的高性能转发需求。DPDK（Data Plane Development Kit）的出现解决了上述问题，可以提供高速转发能力，实现2层协议转发，但是缺少TCP/IP协议栈解析能力。应用想要利用DPDK进行业务加速，需要花费大量的工作自己实现2~4层协议、socket接口、事件处理才能进行业务对接。
 为了解决这个问题，K-NET（Kunpeng Network Acceleration Kit，鲲鹏网络加速套件）框架应运而生。K-NET基于鲲鹏网卡，实现应用无感知迁移。K-NET提供高性能用户态协议栈，标准socket接口，业务无感知适配；业务可以使用K-NET高性能协议栈快速适配进行性能加速。
-K-NET的目标是面向网络场景，打造的一套柔性的高性能协议框架，兼顾性能以及易用性，并在演进上能满足未来网络场景的需求。以下是Redis场景下K-NET加速效果。
+K-NET的目标是面向网络场景，打造一套柔性的高性能协议框架，兼顾性能以及易用性，并在演进上能满足未来网络场景的需求。以下是Redis场景下K-NET加速效果。
+
 | 场景       | 并发  | 包长 | 内核值    | K-NET值   |
 |------------|-------|------|-----------|-----------|
 | redis get  | 100   | redis-benchmark默认大小   | 194886.19 | 540511.31 |
@@ -19,7 +22,6 @@ K-NET的目标是面向网络场景，打造的一套柔性的高性能协议框
 | redis set  | 1000  | redis-benchmark默认大小    | 141693.23 | 376067.09 |
 
 具体请参见[K-NET产品描述](./docs/zh/product_descriptions/0_descriptions_menu.md)。
-
 
 ## 版本说明
 
@@ -57,7 +59,6 @@ git clone https://atomgit.com/openeuler/knet.git
 
 K-NET的组网规划、详细环境搭建和安装部署等操作请参见[安装](./docs/zh/installation/0_installation_menu.md)。
 
-
 ## 特性使用
 
 K-NET加速特性的详细使用方式、注意事项等请参见[特性指南](./docs/zh/feature_guide/0_feature_menu.md)。
@@ -80,7 +81,6 @@ K-NET支持Huawei SP670/SP233网卡，网卡驱动和固件可通过support官�
 ## 运维管理
 
 工具运维相关请参见[运维管理](./docs/zh/om/0_om_menu.md)。
-
 
 ## 故障处理
 

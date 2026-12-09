@@ -81,13 +81,17 @@ vi /etc/knet/knet_comm.conf
 ```output
 {
     "proto_stack": {
+        ...
         "max_mbuf": 1253376,
         "def_sendbuf": 1048576,
         "def_recvbuf": 1048576,
+        ...
     },
     "dpdk": {
+        ...
         "socket_mem": "--socket-mem=10240",
         "socket_limit": "--socket-limit=10240",
+        ...
     }
 }
 ```
@@ -229,7 +233,8 @@ vi /etc/knet/knet_comm.conf
         >- -l 192.168.1.7：指定本地侦听的IP地址。
         >- -c 192.168.1.6：运行模式为客户端，并指定服务端的IP地址为192.168.1.6。
         >- -m 4096：指定打流message大小为4096。
-        >- -n 1 -N 1：指定建联的线程数。
+        >- -n 1 ：指定本端（客户端）线程数。
+        >- -N 1：指定期望对端（服务端）的线程数，需和服务端-n取值一致。
         >- -t write：指定测试模式为write。
         >- -d 31：指定测试时间为31秒。
 
@@ -288,9 +293,6 @@ vi /etc/knet/knet_comm.conf
         ...
         Listening on 192.168.1.6:11111
         Listening on 192.168.1.6:11112
-        Accepted connection: fd = 51, cli_addr=192.168.1.7, cli_port=1456
-        Accepted connection: fd = 52, cli_addr=192.168.1.7, cli_port=1458
-        nr_sock :2
         ```
 
     2. （客户端）进行测试性能。
@@ -313,7 +315,9 @@ vi /etc/knet/knet_comm.conf
         服务端回显：
 
         ```output
-        Accepted connection: fd = 46, cli_addr=192.168.1.7, cli_port=1454
+        Accepted connection: fd = 4, cli_addr=192.168.1.7, cli_port=11111
+        Accepted connection: fd = 6, cli_addr=192.168.1.7, cli_port=11112
+        nr_sock :2
         nr_sock :1
         ```
 
@@ -321,7 +325,7 @@ vi /etc/knet/knet_comm.conf
 
         ```output
         Connection in progress...server port 11111, sockfd 4, cli_port random
-        Connection in progress...server port 11111, sockfd 6, cli_port random
+        Connection in progress...server port 11112, sockfd 6, cli_port random
         Connection established with sockfd 6
         Connection established with sockfd 4
             0 w    0. 0.000 read Gbits/sec  17.845 write Gbits/sec
@@ -428,7 +432,7 @@ vi /etc/knet/knet_comm.conf
         服务端回显：
 
         ```output
-        Accepted connection: fd = 42, cli_addr=192.168.1.7, cli_port=49182
+        Accepted connection: fd = 42, cli_addr=192.168.1.7, cli_port=11111
         nr_sock :1
         ```
 
@@ -532,8 +536,8 @@ vi /etc/knet/knet_comm.conf
         ...
         ...
         ...
-        Connection in progress...server port 11111, sockfd 41, cli_port 49300
-        Connection in progress...server port 11112, sockfd 42, cli_port 49618
+        Connection in progress...server port 11111, sockfd 48, cli_port 49300
+        Connection in progress...server port 11112, sockfd 47, cli_port 49618
         Connection established with sockfd 41
         Connection established with sockfd 42
             0 w    0. 0.000 read Gbits/sec  0.000 write Gbits/sec
@@ -572,7 +576,7 @@ vi /etc/knet/knet_comm.conf
 
 使用K-NET零拷贝特性的Tperf demo。
 
-1. 在服务端和客户端已完成K-NET配置文件修改和DPDK网卡接管，可参见[修改K-NET配置文件](#step1)和[DPDK接管网卡](#step2)。
+1. 分别在服务端和客户端完成K-NET配置文件修改和DPDK网卡接管，可参见[修改K-NET配置文件](#step1)和[DPDK接管网卡](#step2)。
 
 2. 分别在服务端和客户端修改配置文件。
 
@@ -627,9 +631,10 @@ vi /etc/knet/knet_comm.conf
         >
         >- -c 192.168.1.6：运行模式为客户端，并指定服务端的IP地址为192.168.1.6。
         >- -m 4096：指定打流message大小为4096。
+        >- -n：指定线程数，需和服务端一致。
         >- -t write：指定测试模式为write。
         >- -d 31：指定测试时间为31秒。
-        >- -P 58532：指定客户端源端口。
+        >- -P 58532：指定客户端源端口，指定的端口数量需和-n指定的线程数量一致。
 
         服务端回显：
 
@@ -674,10 +679,12 @@ vi /etc/knet/knet_comm.conf
 
         按“i”进入编辑模式，修改以下配置项：
 
-        ```output
+        ```text
+        ...
         "max_worker_num": 2,
         "core_list_global": "16-17",
         "queue_num": 2,
+        ...
         ```
 
         按“Esc”键退出编辑模式，输入 **:wq!**，按“Enter”键保存并退出文件。
@@ -835,9 +842,10 @@ vi /etc/knet/knet_comm.conf
         >
         >- -c 192.168.1.6：运行模式为客户端，并指定服务端的IP地址为192.168.1.6。
         >- -m 4096：指定打流message大小为4096。
+        >- -n：指定线程数，需和服务端一致。
         >- -t write：指定测试模式为write。
         >- -d 31：指定测试时间为31秒。
-        >- -P 49631：指定客户端源端口。
+        >- -P 49631：指定客户端源端口，指定的端口数量需和-n指定的线程数量一致。
 
         服务端回显：
 
@@ -1015,7 +1023,7 @@ vi /etc/knet/knet_comm.conf
         服务端回显：
 
         ```output
-        Accepted connection: fd = 6, cli_addr=192.168.1.6, cli_port=11111
+        Accepted connection: fd = 6, cli_addr=192.168.1.7, cli_port=11111
         nr_sock :1
         ```
 
