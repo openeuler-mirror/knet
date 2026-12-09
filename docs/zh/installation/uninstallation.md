@@ -7,7 +7,7 @@
 ## 命令行卸载
 
 ```bash
-rpm -e knet-1.4.0.aarch64
+rpm -e knet-1.6.0.aarch64
 ```
 
 ## Computing ToolKit批量卸载
@@ -17,13 +17,13 @@ rpm -e knet-1.4.0.aarch64
 - 鲲鹏架构：
 
     ```bash
-    rpm -e knet-1.4.0.aarch64
+    rpm -e knet-1.6.0.aarch64
     ```
 
 - x86架构：
 
     ```bash
-    rpm -e knet-1.4.0.x86_64
+    rpm -e knet-1.6.0.x86_64
     ```
 
 卸载后可使用以下命令查看，若返回结果为空则表示卸载成功。
