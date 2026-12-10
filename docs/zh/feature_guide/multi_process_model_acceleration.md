@@ -84,7 +84,7 @@
     2. 在新起一个终端运行第一个业务。
 
         > [!NOTE]说明
-        >- 普通用户进入工具使用界面前需设置`XDG_RUNTIME_DIR`环境变量，如果新开终端，需要在新起的终端中导入。环境变量路径涉及的权限及安全需要用户保证。参考[使用前配置](./environment_configuration.md)进行设置。
+        >- 普通用户进入工具使用界面前需设置`XDG_RUNTIME_DIR`环境变量，如果新开终端，需要在新起的终端中导入。环境变量路径涉及的权限及安全需要用户保证。请参见[使用前配置](./environment_configuration.md)进行设置。
         >- 以KNET_USER为用户名占位符，推荐在“/home/KNET_USER”目录下执行该命令（KNET_USER用户在此目录下拥有读写权限），实际运行时将其替换为实际用户名。KNET_USER需具有命令执行权限。
         >- 若为root用户，执行时需添加so文件路径，运行命令如下：
         >
@@ -103,7 +103,7 @@
         ```
 
         > [!NOTE]说明
-        >- taskset -c 64-95 env：将指定的进程绑定到CPU核心64\~95上运行，用户使用时根据[绑核与网卡所在NUMA一致](../reference/performance_tuning/cpu_core_pinning_consistent_with_nic_numa_node.md)中的步骤1和步骤2确认绑定的CPU范围。
+        >- taskset -c 64-95：将指定的进程绑定到CPU核心64~95上运行，用户使用时根据[绑核与网卡所在NUMA一致](../reference/performance_tuning/cpu_core_pinning_consistent_with_nic_numa_node.md)中的步骤1和步骤2确认绑定的CPU范围。
         >- --port：Redis Server侦听的端口，请用户根据实际情况替换。绑定端口后，请勿再使用此端口运行其他业务。
         >- --bind：Redis Server侦听的IP地址，为具体网卡配置的IP地址，请用户根据实际情况替换。
         >- redis-server和redis.conf的路径根据实际安装Redis的路径填写。
@@ -111,7 +111,7 @@
     3. 再起一个终端，运行第二个业务。需要和上一条命令的端口不同，IP地址保持一致。其余进程重复执行该步骤。
 
         > [!NOTE]说明
-        >- 普通用户进入工具使用界面前需设置`XDG_RUNTIME_DIR`环境变量，如果新开终端，需要在新起的终端中导入。环境变量路径涉及的权限及安全需要用户保证。参考[相关业务配置中的步骤4 设置"XDG_RUNTIME_DIR"启动环境变量](./environment_configuration.md#相关业务配置)进行设置。
+        >- 普通用户进入工具使用界面前需设置`XDG_RUNTIME_DIR`环境变量，如果新开终端，需要在新起的终端中导入。环境变量路径涉及的权限及安全需要用户保证。请参见[相关业务配置中的步骤4 设置"XDG_RUNTIME_DIR"启动环境变量](./environment_configuration.md#相关业务配置)进行设置。
         >- 以KNET_USER为用户名占位符，推荐在“/home/KNET_USER”目录下执行该命令（KNET_USER用户在此目录下拥有读写权限），实际运行时将其替换为实际用户名。KNET_USER需具有命令执行权限。
         >- 若为root用户，执行时需添加so文件路径，运行命令如下：
         >
@@ -207,7 +207,7 @@
 
 5. （可选）使用内核协议栈测试Redis性能对比K-NET加速性能。
     
-    参考[DPDK接管网卡](./environment_configuration.md#DPDK接管网卡)说明中的取消接管网卡步骤。
+    可参见[DPDK接管网卡](./environment_configuration.md#DPDK接管网卡)说明中的取消接管网卡步骤。
 
     ```bash
     dpdk-devbind.py -b "hisdk3" 0000:06:00.0
@@ -231,9 +231,9 @@
      * Ready to accept connections
     ```
 
-    客户端运行redis-benchmark方式与K-NET场景一致，参考[步骤4](#客户端打流)。
+    客户端运行redis-benchmark方式与K-NET场景一致，请参见[步骤4](#客户端打流)。
 
-    使用内核协议栈测试后，若需重新使用K-NET特性，需参考[DPDK接管网卡](./environment_configuration.md#DPDK接管网卡)重新接管网卡。
+    使用内核协议栈测试后，若需重新使用K-NET特性，可参见[DPDK接管网卡](./environment_configuration.md#DPDK接管网卡)重新接管网卡。
 
     ```bash
     dpdk-devbind.py -b vfio-pci 0000:06:00.0
