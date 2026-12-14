@@ -375,10 +375,16 @@ static Pbuf_t* DoReass(IpReassNode_t* node, ReassInfo_t* info)
 
     ret = PBUF_CHAIN_FIRST(&node->reassChain);
     if (node->rcvLastFrag != 0 && PBUF_GET_PKT_LEN(ret) == node->totLen) {
+        /* 完成判定只看链首，先释放链首之后的残留分片，避免泄漏 */
+        Pbuf_t* extra = PBUF_CHAIN_NEXT(ret);
+        if (extra != NULL) {
+            (void)PBUF_ChainRemoveAfter(&node->reassChain, extra);
+        }
         DeleteReassNode(node);
         PBUF_SET_HEAD(ret, PBUF_GET_L3_OFF(ret));
         return ret;
     }
+    
     return NULL;
 }
 
