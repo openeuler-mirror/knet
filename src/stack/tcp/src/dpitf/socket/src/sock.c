@@ -182,13 +182,16 @@ static uint16_t SockPbufRead(Pbuf_t** pbuf, uint16_t* readLen, uint8_t* iov, siz
     }
 
     while (cur != NULL && ret < iovlen) {
-        uint16_t cpyLen = (iovlen - ret > 0xFFFF) ? 0xFFFF : (uint16_t)(iovlen - ret); // 如果长度超过0xFFFF，取最大值
-        cpyLen          = (cpyLen > (cur->segLen - offset)) ? (cur->segLen - offset) : cpyLen;
-        if (cpyLen == 0) {
-            cur = cur->next;
+        // 切换段时须清零 offset，否则 cur->segLen - offset 会下溢，导致越界读
+        if (offset >= cur->segLen) {
+            cur      = cur->next;
+            offset   = 0;
             *readLen = 0;
             continue;
         }
+
+        uint16_t cpyLen = (iovlen - ret > 0xFFFF) ? 0xFFFF : (uint16_t)(iovlen - ret); // 如果长度超过0xFFFF，取最大值
+        cpyLen          = (cpyLen > (cur->segLen - offset)) ? (cur->segLen - offset) : cpyLen;
 
         if (iov != NULL) {
             (void)memcpy_s(iov + ret, cpyLen, PBUF_MTOD(cur, uint8_t*) + offset, cpyLen);
