@@ -1,4 +1,5 @@
 # K-NET
+
 English | [简体中文](./README.md)
 
 ## What's New
@@ -18,7 +19,7 @@ K-NET is designed as a flexible and high-performance protocol framework that evo
 | redis get  | 1000  | Default size of redis-benchmark| 161480.45 | 505816.66 |
 | redis set  | 1000  | Default size of redis-benchmark   | 141693.23 | 376067.09 |
 
-For details, see [K-NET Product Description](./docs/zh/product_descritions/descritions_menu.md).
+For details, see [K-NET Product Description](./docs/zh/product_descriptions/descriptions_menu.md).
 
 ## Release Notes
 
