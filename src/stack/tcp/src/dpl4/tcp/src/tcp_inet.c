@@ -1037,6 +1037,8 @@ static Pbuf_t* TcpInetInput(Pbuf_t* pbuf)
         DP_ADD_TCP_STAT(DP_PBUF_GET_WID(pbuf), DP_TCP_PASSIVE_RCV_BYTE, pi.dataLen);
         TcpSk_t* newTcp = TcpTryCreateCookieSk(tcp, pbuf, tcpHdr, &pi);
         if (newTcp != NULL) { // 处理cookie socket
+            PBUF_SET_L4_OFF(pbuf); // 记录 L4 偏移，与正常 TCP 入队路径保持一致
+            PBUF_CUT_HEAD(pbuf, pi.hdrLen); // 剥离 TCP 头，避免头部被当成业务数据交给应用
             ret = TcpProcSynRecv(newTcp, tcpHdr, pbuf, &pi);
             TcpAdjustCookieRtt(newTcp, &pi);
             PBUF_Free(pbuf);
