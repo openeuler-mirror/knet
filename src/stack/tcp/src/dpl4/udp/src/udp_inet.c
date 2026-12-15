@@ -912,6 +912,12 @@ static Pbuf_t* UdpGenPortUnreachable(Pbuf_t* orig)
     Pbuf_t* ret;
     DP_IcmpHdr_t* icmp;
 
+    // 广播/组播目的不应触发 ICMP 差错，避免被用作反射放大
+    if (PBUF_GET_PKT_TYPE(orig) == PBUF_PKTTYPE_BROADCAST || // 广播目的不回复 ICMP 差错
+        PBUF_GET_PKT_TYPE(orig) == PBUF_PKTTYPE_MULTICAST) { // 组播目的同样不回复
+        return NULL; // 直接丢弃，避免被用作反射放大
+    }
+
     PBUF_SET_HEAD(orig, PBUF_GET_L3_OFF(orig));
 
     ret = PBUF_Build((uint8_t*)ip, PBUF_GET_SEG_LEN(orig), SOCK_INET_HEADROOM + sizeof(DP_IcmpHdr_t));
