@@ -356,8 +356,10 @@ static int UdpInetConnect(Sock_t* sk, const struct DP_Sockaddr* addr, DP_Socklen
 
     if (ret == 0) {
         if (inetSk->hashinfo.lport != 0) { // 已经随机生成端口，先移除原来的hash节点
-            UdpInetRemove(tbl, sk, inetSk);
-            UdpHashWaitTblIdle(tbl);
+            UdpInetRemove(tbl, sk, inetSk); // 先摘除旧 hash，避免等待期间仍被收包命中
+            SPINLOCK_Unlock(&tbl->lock); // 释放表锁，让收包侧能推进并释放 ref
+            UdpHashWaitTblIdle(tbl); // 锁外等待在途收包结束，消除自旋互等
+            SPINLOCK_Lock(&tbl->lock); // 重新加锁，继续后续 hash 更新
         }
 
         SOCK_SET_CONNECTED(sk);
