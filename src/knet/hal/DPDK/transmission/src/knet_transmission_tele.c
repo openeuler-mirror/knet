@@ -1,6 +1,6 @@
 /*
  * Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
- 
+
  * K-NET is licensed under the Mulan PSL v2.
  * You can use this software according to the terms and conditions of the Mulan PSL v2.
  * You may obtain a copy of Mulan PSL v2 at:
@@ -41,7 +41,7 @@
 #define MASK_STR_LEN 16
 #define INVALID_TID 0U
 #define FLOW_PROTO_STR_MAX_LEN 32
-#define FLOW_ACTION_STR_MAX_LEN 256 // 支持队列最大数量为32，action最大为RSS-0,1,2,...,31
+#define FLOW_ACTION_STR_MAX_LEN 512 // 支持队列最大数量为32，action最大为RSS-0,1,2,...,31
 #define FLOW_ARP_QUEUE_ID_STR_LEN 64
 #define MAX_JSON_KEY_NAME_LEN 100
 
@@ -122,8 +122,8 @@ KNET_STATIC int GetFlowActionStr(struct rte_flow_action *action, size_t actionLe
 {
     // 只有QUEUE和RSS两种action才有后续的queId列表
     (void)strncpy_s(actionStr, actionStrLen, GetActionTypeStr(action[0].type), actionStrLen - 1);
-    size_t remaining = actionStrLen;
     size_t offset = strlen(actionStr);
+    size_t remaining = actionStrLen - offset;
     int ret = snprintf_s(actionStr + offset, remaining, remaining - 1, "%u", nextEntry->map.queueId[0]);
     if (ret < 0 || (size_t)ret >= remaining) {
         goto ERR;
@@ -252,7 +252,7 @@ int KNET_ProcessFlowTable(uint32_t startIndex, uint32_t flowCount, struct rte_te
         }
     }
     // 处理idMap和cnt
-    flowCount = (flowCount == 0)? FLOW_TABLE_MAX_NUM : flowCount;
+    flowCount = (flowCount == 0) ? FLOW_TABLE_MAX_NUM : flowCount;
     for (uint32_t i = 1; i <= maxEntryId && cnt < flowCount; i++) {
         if (idMapPtr[i].nextEntry != NULL && idMapPtr[i].entryId >= startIndex) {
             if (ProcessPerFlow(idMapPtr[i].nextEntry, idMapPtr[i].entryId, data) != KNET_OK) {
