@@ -1108,9 +1108,10 @@ void TcpRexmitQue(TcpSk_t* tcp, int isNeedRst)
         return;
     }
 
-    sndWin = (tcp->cwnd > tcp->sndWnd) ? tcp->sndWnd : tcp->cwnd;
-    // 减去在途数据后为真实窗口值
-    sndWin -= (tcp->sndNxt - tcp->sndUna);
+    // 减去在途数据后为真实窗口值，避免无符号下溢
+    uint32_t inflight = tcp->sndNxt - tcp->sndUna; // 当前已发送但未确认的字节数
+    uint32_t winLimit = (tcp->cwnd > tcp->sndWnd) ? tcp->sndWnd : tcp->cwnd; // 拥塞窗口与通告窗口取小
+    sndWin = (winLimit > inflight) ? (winLimit - inflight) : 0; // 防止无符号下溢，窗口耗尽时置 0
 
     TcpUpdateRcvWnd(tcp);
     tcp->rttFlag = 0;       // 重传过报文，无法确认ack对应发送时间，不更新rtt

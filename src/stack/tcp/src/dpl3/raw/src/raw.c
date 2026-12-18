@@ -357,10 +357,11 @@ int RawClose(Sock_t* sk)
 {
     RemoveRaw(NS_GET_RAW_TBL(sk->net), sk);
 
-    WaitTblIdle(NS_GET_RAW_TBL(sk->net));
+    SOCK_Unlock(sk); // 先释放 sk 锁，避免与收包侧 tbl->lock -> sk->lock 锁序互等
+
+    WaitTblIdle(NS_GET_RAW_TBL(sk->net)); // 锁外等待在途收包引用归零
 
     INET_DeinitFlow(&RAW_INETSK(sk)->flow);
-    SOCK_Unlock(sk);
     SOCK_DeinitSk(sk);
     SHM_FREE(sk, DP_MEM_FREE);
 
