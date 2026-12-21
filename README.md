@@ -65,7 +65,7 @@ K-NET加速特性的详细使用方式、注意事项等请参见[特性指南](
 
 ### 硬件支持
 
-K-NET支持Huawei SP670/SP233网卡，网卡驱动和固件可通过support官网获取。
+K-NET支持Huawei SP670/SP233网卡，网卡驱动和固件可参见[《SP220&SP600 标准网卡 用户指南》](https://support.huawei.com/enterprise/zh/doc/EDOC1100309168/426cffd9)和[《SP230 标准网卡 用户指南》](https://support.huawei.com/enterprise/zh/doc/EDOC1100575890/426cffd9)。
 
 ### 特性支持
 
