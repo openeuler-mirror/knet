@@ -276,7 +276,13 @@ ssize_t SOCK_PopRcvBuf(Sock_t* sk, struct DP_Msghdr* msg, int flags, size_t msgD
         return ret;
     }
 
-    if (sk->rcvBuf.bufLen < sk->rcvLowat) {
+    /*
+     * 仅当连接仍可继续接收数据时才清除可读状态。
+     * 若对端已关闭（SOCK_CAN_RECV_MORE 为假），接收缓冲区耗尽后
+     * 下一次 recv 会返回 0(EOF)，必须保持 SOCK_STATE_READ，
+     * 否则 poll/epoll 的 POLLIN/EPOLLIN 将不再触发，业务永远收不到 EOF。
+     */
+    if (sk->rcvBuf.bufLen < sk->rcvLowat && SOCK_CAN_RECV_MORE(sk)) {
         sk->state &= ~SOCK_STATE_READ;
     }
 
