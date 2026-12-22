@@ -1,6 +1,6 @@
 # 使用前配置
 
-本文档介绍K-NET使用前配置。涵盖BIOS配置、Yum源配置、网卡驱动、VF直通、大页内存、内核参数与DPDK（Data Plane Development Kit，数据平面开发套件）接管网卡等环境准备步骤。
+本文档介绍K-NET使用前配置，涵盖BIOS配置、Yum源配置、网卡驱动、VF直通、大页内存、内核参数与DPDK（Data Plane Development Kit，数据平面开发套件）接管网卡等环境准备步骤。
 
 ## 配置大页内存
 
@@ -46,7 +46,7 @@
     
      回显类似如下：
 
-    ```bash
+    ```output
     total 0
     drwxr-xr-x. 2 root root 0 Sep 1 10:30 .
     drwxr-xr-x. 3 root root 0 Sep 1 10:30 ..
@@ -92,8 +92,10 @@
 6. 重新进入系统后，确定内存大页配置情况。
 
     ```bash
-    cat /proc/sys/vm/nr_hugepages # 回显显示数量为2
+    cat /proc/sys/vm/nr_hugepages
     ```
+
+    回显数量为2。
 
 7. 在Host侧查看各个NUMA（Non-Uniform Memory Access，非统一内存访问架构）节点上的大页分配情况。
 
@@ -149,7 +151,7 @@
     > [!NOTE]说明
     >需记下使用网口的IP、MAC地址，后续DPDK接管网口后该信息不可见。
 
-9. 配置NUMA大页内存。从此步骤开始，如果要在虚拟机中运行业务，那就在虚拟机中操作，如果是在物理机中运行业务，则在物理机操作。<a id="配置NUMA大页"></a>
+9. 配置NUMA大页内存。从此步骤开始，如果要在虚拟机中运行业务，则在虚拟机中操作，如果是在物理机中运行业务，则在物理机操作。<a id="配置NUMA大页"></a>
 
     - 服务端为物理机场景：
 
@@ -188,7 +190,7 @@
     >
     > ```bash
     > echo always > /sys/kernel/mm/transparent_hugepage/enabled
-    >    ```
+    > ```
 
 10. 确认是否配置成功。
 
@@ -210,11 +212,11 @@
     > 如果使用的为1GB类型大页，需要执行此步骤，如果是其他类型大页，无需挂载，请跳过本步骤。
 
     若为root用户：
-    直接将大页挂载至系统路径下。
+    直接将大页挂载至系统路径下，将1GB类型大页挂载到/dev/hugepages1G目录下，如果业务环境关闭或重启需要重新执行。
 
     ```bash
     mkdir -p /dev/hugepages1G
-    mount -t hugetlbfs -o pagesize=1G hugetlbfs /dev/hugepages1G   #将1GB类型大页挂载到/dev/hugepages1G目录下，如果业务环境关闭或重启需要重新执行
+    mount -t hugetlbfs -o pagesize=1G hugetlbfs /dev/hugepages1G
     ```
 
     若为非root用户：
@@ -224,9 +226,11 @@
 
     ```bash
     mkdir -p /home/KNET_USER/hugepages
-    mount -t hugetlbfs -o pagesize=1G hugetlbfs /home/KNET_USER/hugepages   #将1G类型大页挂载到/home/KNET_USER/hugepages目录下，如果业务环境关闭或重启需要重新执行
+    mount -t hugetlbfs -o pagesize=1G hugetlbfs /home/KNET_USER/hugepages
     chown -R KNET_USER:KNET_USER_GROUP /home/KNET_USER/hugepages
     ```
+
+    将1G类型大页挂载到/home/KNET_USER/hugepages目录下，如果业务环境关闭或重启需要重新执行。
 
 12. 查看大页挂载情况。
 
@@ -243,11 +247,13 @@
     ```
 
     > [!NOTE]说明
-    >这里需要注意是否存在其他1GB类型大页挂载路径，如果存在的话，可能会造成权限问题影响后续业务运行，需要执行以下命令取消挂载：
+    > 这里需要注意是否存在其他1GB类型大页挂载路径，如果存在的话，可能会造成权限问题影响后续业务运行，需要执行以下命令取消挂载：
     >
-    >```bash
-    >umount /path     # /path为其他1GB类型大页挂载路径
-    >```
+    > ```bash
+    > umount /path
+    > ```
+    >
+    > 命令中/path为其他1GB类型大页挂载路径。
 
 ## 相关业务配置
 
@@ -256,8 +262,8 @@
 > [!NOTE]说明
 > K-NET支持两种工作模式，根据业务需求选择：
 > 
-> - **标准模式**：DPDK完全接管网卡。适用于大多数场景。
-> - **流量分叉模式**：无需DPDK接管网卡，K-NET与内核态协议栈同时工作。适用于需要同时使用K-NET加速和内核态网络的场景。
+> - **标准模式**：DPDK完全接管网卡，适用于大多数场景。
+> - **流量分叉模式**：无需DPDK接管网卡，K-NET与内核态协议栈同时工作，适用于需要同时使用K-NET加速和内核态网络的场景。
 > 
 > 若使用**流量分叉模式**，请跳过本章节的步骤2（DPDK接管网卡），完成本章其他配置后，使用SP670网卡请参考[SP670流量分叉功能](traffic_bifurcation_sp670.md)文档进行后续使用，使用SP233网卡请参考[SP233流量分叉功能](traffic_bifurcation_sp233.md)文档进行后续使用。
 
@@ -386,7 +392,7 @@
      > [!NOTE]说明
      > 用户名使用KNET_USER作为通配符进行示例，运行时请将其替换为实际用户名。环境变量路径涉及的权限及安全需要用户保证。
 
-     用户可以根据需要选择永久或者临时配置环境变量。如果用户选择临时配置环境变量，需要在每个终端页面执行相关命令。
+     用户可以根据需要选择永久或者临时配置环境变量。如果用户选择临时配置环境变量，需要在每个终端窗口执行相关命令。
      - 永久配置环境变量。
          > [!NOTE]说明
          > 配置完成之后重新切换到该用户时无需重新配置环境变量。

@@ -1180,7 +1180,7 @@ jq . /etc/knet/run/stats/knet-persist.json
 | delayAckTimeoutTick | 延迟ack定时器超时时间。                    |
 | synRetries         | TCP_SYNCNT选项，TCP连接建立过程中SYN重传的次数。   |
 
-**表 11**  /knet/stack/epoll_stat,\<pid> \<start_epoll_fd> \<epoll_fd_cnt> \<start_socket_fd> \<socket_fd_cnt>  Epoll连接详细信息查询字段说明
+**表 11**  /knet/stack/epoll_stat,\<pid> \<start_epoll_fd> \<epoll_fd_cnt> \<start_socket_fd> \<socket_fd_cnt>Epoll连接详细信息查询字段说明
 
 |字段名|说明|
 |--|--|
@@ -1197,7 +1197,7 @@ jq . /etc/knet/run/stats/knet-persist.json
 |notifiedEvents|套接字已经上报过的事件（边缘触发模式下有效）。|
 |shoted|套接字上报事件后置为1（one shot模式下有效）。|
 
-**表 12**  /knet/flow/list,\<start_flow_index> \<flow_cnt> 流表信息查询字段说明
+**表 12**  /knet/flow/list,\<start_flow_index> \<flow_cnt>流表信息查询字段说明
 
 |字段名|说明|
 |--|--|
@@ -1212,7 +1212,7 @@ jq . /etc/knet/run/stats/knet-persist.json
 |protocol|协议类型。|
 |action|流表使用的队列。|
 
-**表 13**  /knet/ethdev/queue 队列分配情况查询字段说明
+**表 13**  /knet/ethdev/queue队列分配情况查询字段说明
 
 |字段名|说明|
 |--|--|
@@ -1220,7 +1220,7 @@ jq . /etc/knet/run/stats/knet-persist.json
 |tid|队列被使用的K-NET的worker线程号。|
 |lcoreId|仅单进程会显示，队列被使用的K-NET的worker逻辑核号。|
 
-**表 14**  /knet/ethdev/usage,<port\> <time\> 网卡带宽、包率查询字段说明
+**表 14**  /knet/ethdev/usage,<port\> <time\>网卡带宽、包率查询字段说明
 
 |字段名|说明|
 |--|--|

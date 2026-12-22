@@ -33,7 +33,7 @@
 - 如果您想参与编码贡献，需要准备`K-NET`的开发环境，请参考README.md内容搭建开发环境并执行示例
 
 #### 下载代码及新建分支
-- 您还需要了解如何在 `Gitcode` 下载代码，通过 `PR`（`Pull Request`） 合入代码等。`K-NET` 使用 `Gitcode` 代码托管平台，想了解具体的指导，请参考 [Gitcode Workflow Guide](https://gitcode.com/openeuler/community/blob/master/zh/contributors/Gitee-workflow.md) 。该托管平台的使用方法类似`GitHub`，如果您以前使用过`GitHub`，本节的内容您可以大致了解甚至跳过。
+- 您还需要了解如何在 `Gitcode` 下载代码，通过 `PR`（`Pull Request`） 合入代码等。`K-NET` 使用 `Gitcode` 代码托管平台，想了解具体的指导，请参考 [Gitcode Workflow Guide](https://gitcode.com/openeuler/community/blob/master/zh/contributors/AtomGit-workflow.md) 。该托管平台的使用方法类似`GitHub`，如果您以前使用过`GitHub`，本节的内容您可以大致了解甚至跳过。
 
 #### 本地修改及验证
 - 在本地分支完成修改后，参考README.md内容进行构建和本地验证，并将修改推送至远程仓库
