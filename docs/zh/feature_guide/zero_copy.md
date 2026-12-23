@@ -62,7 +62,7 @@
     knet_zwritev(sockfd, &iov, 1);   // 不会立即返回错误，实际调用free_cb时发生段错误！
     
     
-    // 错误场景二：调用knet_iov_free时，free_cb设置不合理
+    // 错误场景二：调用knet_zwritev时，free_cb设置不合理
     void FreeCb(void *addr, void *opaque)     // 自定义的不合理的释放回调，实际上什么也没做
     {
         return;
@@ -277,7 +277,7 @@
 
 4. 启动业务。
 
-    以iperf3为例。
+    以iPerf3为例。
 
     ```bash
     iperf3 -s -4 -p 10001 --bind 192.168.1.10

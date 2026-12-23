@@ -62,32 +62,53 @@
 2. 客户端网卡组Bond。
 
     以客户端两个网口为enp1s0f0、enp1s0f1为例。
+    1. 加载驱动模块。
 
-    ```bash
-    ip link set dev enp1s0f0 down
-    ip link set dev enp1s0f1 down
-    modprobe bonding
+        ```bash
+        ip link set dev enp1s0f0 down
+        ip link set dev enp1s0f1 down
+        modprobe bonding
+        ```
     
-    echo +bond0 > /sys/class/net/bonding_masters # 创建bond0网口
-    echo 4 > /sys/class/net/bond0/bonding/mode
-    ifconfig bond0 up
-    
-    ifenslave bond0 enp1s0f0 enp1s0f1 # 添加网口
-    echo 1 > /sys/class/net/bond0/bonding/xmit_hash_policy
-    ip addr add 192.168.*.*/24 dev bond0 
-    
-    cat /proc/net/bonding/bond0 # 查看bond0配置，可以看到有两个port
-    
-    cat /sys/class/net/bond0/speed # 查看bond0口速率，值应该为两个网口速率之和
-    ```
+    2. 创建bond0网口。
 
-    （可选）后续不需要使用Bond时可通过以下命令取消bond0口：
+        ```bash
+        echo +bond0 > /sys/class/net/bonding_masters 
+        echo 4 > /sys/class/net/bond0/bonding/mode
+        ifconfig bond0 up
+        ```
 
-    ```bash
-    echo -bond0 > /sys/class/net/bonding_masters
-    ip link set dev enp1s0f0 up
-    ip link set dev enp1s0f1 up
-    ```
+    3. 添加网口。
+
+        ```bash
+        ifenslave bond0 enp1s0f0 enp1s0f1
+        echo 1 > /sys/class/net/bond0/bonding/xmit_hash_policy
+        ip addr add 192.168.*.*/24 dev bond0
+        ```
+
+        > [!NOTE] 说明
+        >
+        > 若没有`ifenslave`命令，可执行`yum install iptuils`安装。
+
+    4. 查看bond0配置，可以看到有两个port。
+
+        ```bash    
+        cat /proc/net/bonding/bond0
+        ```
+
+    5. 查看bond0口速率，值应该为两个网口速率之和。
+
+        ```bash
+        cat /sys/class/net/bond0/speed
+        ```
+
+    6. （可选）后续不需要使用Bond时可通过以下命令取消bond0口。
+
+        ```bash
+        echo -bond0 > /sys/class/net/bonding_masters
+        ip link set dev enp1s0f0 up
+        ip link set dev enp1s0f1 up
+        ```
 
 3. 配置服务端环境。
 

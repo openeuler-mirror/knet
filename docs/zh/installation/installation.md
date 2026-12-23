@@ -35,7 +35,7 @@ bash -c 'echo 2 >/proc/sys/kernel/randomize_va_space'
 1. 安装系统依赖。
 
     ```bash
-    yum install -y libcap-devel tar gzip vim rpm-build
+    yum install -y libcap-devel tar gzip vim rpm-build iputils
     ```
 
 2. 安装部署工具依赖。

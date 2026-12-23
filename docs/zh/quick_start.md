@@ -187,7 +187,7 @@ K-NET（Kunpeng Network Acceleration Kit，鲲鹏网络加速套件）是一款�
     ```
 
 3. 切换到配套版本[tag](https://gitcode.com/openeuler/knet/tags)。
-   此处使用的K-NET版本为[26.2.0]，跳转查看commitid为2d9892b0。
+   此处使用的K-NET版本为26.2.0，跳转查看commitid为2d9892b0。
     
     ```bash
     cd knet
